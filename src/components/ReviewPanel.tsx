@@ -1,10 +1,10 @@
-import { useEffect } from 'react';
 import type { Side } from '../engine/engine';
 import { CAT_ORDER, CATS } from '../game/constants';
 import { fmtFor } from '../game/review';
 import { useGame } from '../game/useGame';
 import { EvalGraph } from './EvalGraph';
 import { MoveList } from './MoveList';
+import { ReplayNav } from './ReplayPanel';
 
 function AccuracyCard({ side }: { side: Side }) {
   const g = useGame();
@@ -80,19 +80,7 @@ function MoveDetail() {
 export function ReviewPanel() {
   const g = useGame();
   const R = g.review!;
-  const N = g.moves.length, i = g.ri;
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const map: Record<string, number> = { ArrowLeft: g.ri - 1, ArrowRight: g.ri + 1, Home: 0, End: g.moves.length };
-      if (!(e.key in map)) return;
-      e.preventDefault();
-      g.goTo(map[e.key]);
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [g]);
-
+  const N = g.moves.length;
   const cats = CAT_ORDER.filter(k => (R.counts[1][k] ?? 0) + (R.counts[-1][k] ?? 0) > 0);
 
   return (
@@ -116,12 +104,7 @@ export function ReviewPanel() {
       </table>
       <EvalGraph />
       <MoveDetail />
-      <div className="nav">
-        <button type="button" className="btn" aria-label="Về đầu ván" disabled={i === 0} onClick={() => g.goTo(0)}>⏮</button>
-        <button type="button" className="btn" aria-label="Nước trước" disabled={i === 0} onClick={() => g.goTo(i - 1)}>◀</button>
-        <button type="button" className="btn" aria-label="Nước sau" disabled={i >= N} onClick={() => g.goTo(i + 1)}>▶</button>
-        <button type="button" className="btn" aria-label="Cuối ván" disabled={i >= N} onClick={() => g.goTo(N)}>⏭</button>
-      </div>
+      <ReplayNav />
       <div className="row"><button type="button" className="btn" onClick={() => g.nextMistake()}>Lỗi tiếp theo của bạn</button></div>
       <MoveList clickable />
       <div className="legend">

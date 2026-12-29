@@ -6,6 +6,20 @@ Game cờ tướng chơi với máy, viết bằng React + TypeScript (Vite). M�
 - **Trong ván:** gợi ý nước đi (mũi tên trên bàn cờ), đi lại, đầu hàng, đồng hồ hai bên. Luật được áp dụng: chiếu bí, hết nước (thua), cấm lộ mặt tướng, chiếu mãi thì bên chiếu bị xử thua, lặp lại 3 lần là hòa, 60 nước không ăn quân là hòa.
 - **Sau ván:** phân tích từng nước, chấm điểm 0–100, phân loại (Tốt nhất, Rất tốt, Tốt, Thiếu chính xác, Sai lầm, Sai lầm nghiêm trọng, Nước bắt buộc), độ chính xác mỗi bên, biểu đồ ưu thế, giải thích *vì sao* và đưa ra nước tốt nhất kèm diễn biến.
 
+## Cờ úp trộn màu
+
+Chọn ở mục "Chế độ" trong màn hình "Ván mới".
+
+- Hai Tướng ngửa, đúng vị trí. 30 quân còn lại của **cả hai màu** được trộn chung rồi úp vào 30 ô xuất phát.
+- Mỗi bên đi các quân úp trên phần sân mình. Quân úp đi theo ô đang đứng (ô Xe thì đi như Xe), đi xong thì lật ra.
+- Lật ra màu nào thì quân thuộc về bên đó, kể cả khi vừa ăn quân. Nếu nó là quân địch và đang chiếu Tướng mình thì thua: game báo "Chiếu hết" 5 giây rồi mới thông báo kết quả. Nếu máy lật trúng như vậy, bạn được ăn Tướng máy.
+- Sĩ, Tượng đã lật được đi khắp bàn cờ. Tốt luôn tiến về phía địch và đi ngang được khi đã qua sông.
+- Quân úp bị ăn được lật cho cả hai bên xem. 60 nước không ăn quân và không lật quân là hòa.
+- Không được đi lại.
+- Máy luôn dùng engine tích hợp và chỉ biết những gì người chơi thấy, không biết quân úp là gì. Hết ván xem lại được từng nước, chưa có chấm điểm.
+
+Luật và engine của chế độ này nằm ở `src/engine/hidden.ts`.
+
 ## Chạy thử
 
 Cần Node.js 18 trở lên.

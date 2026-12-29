@@ -181,6 +181,16 @@ header p{margin:0;color:var(--muted);font-size:13px}
 .legend i{width:10px;height:10px;border-radius:3px;display:inline-block}
 .kbd{font-family:var(--font-mono);font-size:11px;border:1px solid var(--line);border-radius:4px;padding:0 4px}
 
+/* Cờ úp: face-down pieces carry no colour, revealed piece shown next to its move */
+.pc.down .pc-face{fill:#8A5A33;stroke:#5E3A1C}
+.pc.down.sel .pc-face{stroke:var(--accent)}
+.pc.down .pc-ring{stroke:#D9B27C}
+.pc-back{fill:#D9B27C;fill-rule:evenodd}
+.flip{display:inline-grid;place-items:center;width:19px;height:19px;margin-left:6px;border-radius:50%;background:var(--piece);border:1px solid var(--piece-edge);font-family:var(--font-han);font-weight:900;font-size:12px}
+.flip.r{color:var(--red)} .flip.b{color:var(--blk)}
+
+.mate-banner{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:10px 26px;border-radius:12px;background:var(--c-blunder);color:#fff;font-size:26px;font-weight:800;white-space:nowrap;pointer-events:none;box-shadow:0 12px 30px -12px rgba(0,0,0,.6)}
+
 /* React version additions */
 .han.ink{color:var(--ink)}
 .spin.inline{display:inline-block;vertical-align:-2px;margin-right:8px}

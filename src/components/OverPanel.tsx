@@ -12,9 +12,14 @@ export function OverPanel() {
     <>
       <div className="result">
         <b>{g.resultTitle}</b>
-        <span>{g.result?.reason} · {Math.ceil(n / 2)} nước · {g.hints} gợi ý · {g.undos} lần đi lại</span>
+        <span>{g.result?.reason} · {Math.ceil(n / 2)} nước · {g.hints} gợi ý{g.mode === 'standard' && ` · ${g.undos} lần đi lại`}</span>
       </div>
-      {n > 0 ? (
+      {n > 0 && g.mode === 'hidden' ? (
+        <>
+          <button type="button" className="btn primary big" onClick={() => g.startReplay()}>Xem lại ván đấu</button>
+          <p className="note">Cờ úp có yếu tố may rủi khi lật quân nên chưa có chấm điểm từng nước.</p>
+        </>
+      ) : n > 0 ? (
         <>
           <div className="field">
             <div className="label">Mức phân tích ({g.engineLabel})</div>

@@ -1,4 +1,5 @@
 import type { SearchResult } from './engine';
+import type { HiddenView } from './hidden';
 
 export interface SearchRequest {
   /** Moves from the start position (internal encoding). */
@@ -11,6 +12,8 @@ export interface SearchRequest {
   multipv?: number;
   /** Random root noise in centipawns (built-in engine only). */
   noise?: number;
+  /** Cờ úp: public view of the position, searched instead of `moves` (built-in engine only). */
+  hidden?: HiddenView;
 }
 
 export interface EngineLine {

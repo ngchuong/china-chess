@@ -3,6 +3,7 @@ import { Board } from './components/Board';
 import { AnalyzingPanel, OverPanel } from './components/OverPanel';
 import { PlayerBar } from './components/PlayerBar';
 import { PlayPanel } from './components/PlayPanel';
+import { ReplayPanel } from './components/ReplayPanel';
 import { ReviewPanel } from './components/ReviewPanel';
 import { SetupPanel } from './components/SetupPanel';
 import { useGame } from './game/useGame';
@@ -13,6 +14,7 @@ const PANELS = {
   over: OverPanel,
   analyzing: AnalyzingPanel,
   review: ReviewPanel,
+  replay: ReplayPanel,
 } as const;
 
 export default function App() {
@@ -33,6 +35,7 @@ export default function App() {
           <PlayerBar side={-g.player as Side} />
           <div className="board-wrap">
             <Board />
+            {g.selfMated && <div className="mate-banner" role="alert">Chiếu hết!</div>}
             {g.phase === 'over' && g.result && (
               <div className="overlay">
                 <div className="ov-card"><b>{g.resultTitle}</b><span>{g.result.reason}</span></div>

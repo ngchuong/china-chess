@@ -1,13 +1,16 @@
 import { createEngine, moveFrom, moveTo, type SearchResult, type Side } from '../engine/engine';
+import { createHiddenEngine, isHiddenPiece } from '../engine/hidden';
 import { isAbort, type BackendId, type BackendResult, type EngineBackend, type EngineLine } from '../engine/backend';
 import { BuiltinBackend } from '../engine/builtinBackend';
 import { checkPikafish, PikafishBackend } from '../engine/pikafishBackend';
-import { ANALYSIS_MS, HINT_MS, LEVELS, TIMES, type CatKey, type Level, type TimeControl } from './constants';
+import { ANALYSIS_MS, HINT_MS, LEVELS, SELF_MATE_MS, TIMES, type CatKey, type Level, type TimeControl } from './constants';
 import { buildReview, type Review } from './review';
 
-export type Phase = 'setup' | 'play' | 'over' | 'analyzing' | 'review';
+export type Phase = 'setup' | 'play' | 'over' | 'analyzing' | 'review' | 'replay';
+export type Mode = 'standard' | 'hidden';
 
 export interface Settings {
+  mode: Mode;
   side: 'red' | 'black' | 'random';
   level: number;
   time: string;
@@ -22,6 +25,8 @@ export interface Note {
   pc: number;
   side: Side;
   check: boolean;
+  /** Cờ úp: the piece turned face up by this move, 0 if none. */
+  flip: number;
 }
 
 export interface Result { winner: Side | 0; reason: string }
@@ -40,7 +45,7 @@ export interface BoardView {
 export type PikafishStatus = { state: 'checking' } | { state: 'ok'; name: string } | { state: 'off'; error: string };
 
 const SETTINGS_KEY = 'cotuong-settings';
-const DEFAULTS: Settings = { side: 'red', level: 2, time: '10+0', glyph: 'han', anMode: 'fast', engine: 'pikafish' };
+const DEFAULTS: Settings = { mode: 'standard', side: 'red', level: 2, time: '10+0', glyph: 'han', anMode: 'fast', engine: 'pikafish' };
 
 function loadSettings(): Settings {
   try {
@@ -66,8 +71,10 @@ function pickLine(lines: EngineLine[], window: number): EngineLine | undefined {
  * methods; `subscribe`/`getVersion` plug it into useSyncExternalStore.
  */
 export class GameController {
-  readonly G = createEngine();
+  private readonly standard = createEngine();
+  private readonly hidden = createHiddenEngine();
   private readonly viewEngine = createEngine();
+  private readonly hiddenView = createHiddenEngine();
   private readonly builtin = new BuiltinBackend();
   private pikafish: PikafishBackend | null = null;
   private backend: EngineBackend = this.builtin;
@@ -77,6 +84,8 @@ export class GameController {
   private token = 0;
 
   settings: Settings = loadSettings();
+  /** Mode of the current game (follows the setting while on the setup screen). */
+  mode: Mode = this.settings.mode;
   pikafishStatus: PikafishStatus = { state: 'checking' };
   notice: string | null = null;
 
@@ -98,6 +107,8 @@ export class GameController {
   hintBusy = false;
   thinking = false;
   confirmResign = false;
+  /** Cờ úp: the player flipped an enemy piece that attacks their own general. Shown for a while before the loss. */
+  selfMated = false;
   progress = 0;
   review: Review | null = null;
   ri = 0;
@@ -107,6 +118,11 @@ export class GameController {
     setInterval(() => this.tick(), 200);
     void this.detectPikafish();
   }
+
+  /** Rules engine of the current mode. */
+  get G() { return this.mode === 'hidden' ? this.hidden : this.standard; }
+  /** Cờ úp only: a flip has left the other side's general open to capture right now. */
+  get canTakeKing() { return this.mode === 'hidden' && this.hidden.canTakeKing(); }
 
   // ---- store plumbing ----
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
@@ -125,7 +141,7 @@ export class GameController {
   get engineLabel() { return this.backend.label; }
   get usingPikafish() { return this.backend.id === 'pikafish'; }
   private chooseBackend() {
-    this.backend = this.settings.engine === 'pikafish' && this.pikafish ? this.pikafish : this.builtin;
+    this.backend = this.mode === 'standard' && this.settings.engine === 'pikafish' && this.pikafish ? this.pikafish : this.builtin;
   }
   /** Run a search; if Pikafish fails (server stopped), switch to the built-in engine and retry once. */
   private async search(req: Parameters<EngineBackend['search']>[0], builtinReq?: Parameters<EngineBackend['search']>[0]): Promise<BackendResult> {
@@ -155,17 +171,21 @@ export class GameController {
     this.settings = { ...this.settings, [key]: value };
     try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.settings)); } catch { /* ignore */ }
     if (key === 'side' && this.phase === 'setup') this.player = value === 'black' ? -1 : 1;
+    if (key === 'mode' && this.phase === 'setup') {
+      this.mode = this.settings.mode;
+      this.G.reset(); this.keys = [this.G.key()];
+    }
     this.emit();
   }
 
   // ---- clocks ----
   remaining(side: Side, now = performance.now()) {
     let ms = this.clock[side];
-    if (this.phase === 'play' && this.G.side === side && this.tc.min) ms -= now - this.turnStart;
+    if (this.phase === 'play' && this.G.side === side && this.tc.min && !this.selfMated) ms -= now - this.turnStart;
     return ms;
   }
   private tick() {
-    if (this.phase !== 'play' || !this.tc.min) return;
+    if (this.phase !== 'play' || !this.tc.min || this.selfMated) return;
     const s = this.G.side;
     if (this.remaining(s) <= 0) {
       this.clock[s] = 0;
@@ -181,8 +201,10 @@ export class GameController {
     this.player = s.side === 'red' ? 1 : s.side === 'black' ? -1 : Math.random() < 0.5 ? 1 : -1;
     this.level = LEVELS[s.level] ?? LEVELS[2];
     this.tc = TIMES.find(t => t.id === s.time) ?? TIMES[0];
+    this.mode = s.mode;
     this.chooseBackend();
     this.backend.newGame();
+    if (this.mode === 'hidden') this.hidden.deal();
     this.G.reset();
     this.moves = []; this.notes = []; this.keys = [this.G.key()];
     this.clock = { 1: this.tc.min * 60000, [-1]: this.tc.min * 60000 } as Record<Side, number>;
@@ -199,6 +221,7 @@ export class GameController {
     this.phase = 'setup';
     this.review = null; this.result = null; this.notice = null; this.anim = null;
     this.player = this.settings.side === 'black' ? -1 : 1;
+    this.mode = this.settings.mode;
     this.G.reset(); this.moves = []; this.notes = []; this.keys = [this.G.key()];
     this.emit();
   }
@@ -207,7 +230,10 @@ export class GameController {
     const now = performance.now(), mover = this.G.side;
     if (this.tc.min) this.clock[mover] += this.tc.inc * 1000 - (now - this.turnStart);
     this.turnStart = now;
-    const note: Note = { n: this.G.notate(m), cap: this.G.board[moveTo(m)], pc: this.G.board[moveFrom(m)], side: mover, check: false };
+    const real = (sq: number) => (this.mode === 'hidden' ? this.hidden.identity(sq) : this.G.board[sq]);
+    const pc = real(moveFrom(m));
+    const flip = this.mode === 'hidden' && isHiddenPiece(this.G.board[moveFrom(m)]) ? pc : 0;
+    const note: Note = { n: this.G.notate(m), cap: real(moveTo(m)), pc, side: mover, check: false, flip };
     this.G.make(m);
     this.moves.push(m);
     note.check = this.G.inCheck();
@@ -220,7 +246,18 @@ export class GameController {
   }
 
   private checkEnd() {
-    const G = this.G;
+    const G = this.G, last = this.notes[this.notes.length - 1];
+    if (Math.abs(last.cap) === 1) return this.endGame(last.side, 'Tướng bị ăn');
+    if (last.side === this.player && this.canTakeKing) {
+      this.selfMated = true;
+      const tok = ++this.token;
+      setTimeout(() => {
+        if (tok !== this.token || !this.selfMated) return;
+        this.endGame(-last.side as Side, 'Lật trúng quân địch đang chiếu Tướng');
+        this.emit();
+      }, SELF_MATE_MS);
+      return;
+    }
     if (!G.legalMoves().length) return this.endGame(-G.side as Side, G.inCheck() ? 'Chiếu bí' : 'Hết nước đi (bị vây chết)');
     const k = this.keys[this.keys.length - 1];
     const idx: number[] = [];
@@ -238,17 +275,25 @@ export class GameController {
       return this.endGame(0, 'Lặp lại thế cờ 3 lần');
     }
     let quiet = 0;
-    for (let i = this.notes.length - 1; i >= 0 && !this.notes[i].cap; i--) quiet++;
+    for (let i = this.notes.length - 1; i >= 0 && !this.notes[i].cap && !this.notes[i].flip; i--) quiet++;
     if (quiet >= 120) return this.endGame(0, '60 nước liên tiếp không ăn quân');
-    for (let s = 0; s < 90; s++) if (Math.abs(G.board[s]) >= 4) return;
+    // In cờ úp advisors and elephants roam the whole board, so they can still attack.
+    const attacker = this.mode === 'hidden' ? 2 : 4;
+    for (let s = 0; s < 90; s++) if (Math.abs(G.board[s]) >= attacker) return;
     this.endGame(0, 'Hai bên đều không còn quân tấn công');
   }
 
   private endGame(winner: Side | 0, reason: string) {
     this.result = { winner, reason };
+    this.selfMated = false;
     this.phase = 'over';
     this.sel = -1; this.targets = [];
     if (this.thinking || this.hintBusy) this.cancelEngine();
+  }
+
+  /** What the engine is told about the position. In cờ úp it never receives the face-down identities. */
+  private position() {
+    return this.mode === 'hidden' ? { moves: [], hidden: this.hidden.view(this.keys) } : { moves: [...this.moves] };
   }
 
   private engineTurn() {
@@ -260,8 +305,8 @@ export class GameController {
     const pf = L.pikafish;
     const t0 = performance.now();
     this.search(
-      { moves: [...this.moves], depth: pf.depth, timeMs: Math.min(pf.movetime ?? 1000, cap), multipv: pf.multipv },
-      { moves: [...this.moves], depth: L.builtin.depth, timeMs: Math.min(L.builtin.time, cap), noise: L.builtin.noise },
+      { ...this.position(), depth: pf.depth, timeMs: Math.min(pf.movetime ?? 1000, cap), multipv: pf.multipv },
+      { ...this.position(), depth: L.builtin.depth, timeMs: Math.min(L.builtin.time, cap), noise: L.builtin.noise },
     ).then(r => {
       if (tok !== this.token || this.phase !== 'play') return;
       const line = this.backend.id === 'pikafish' ? pickLine(r.lines, pf.window) : undefined;
@@ -287,7 +332,7 @@ export class GameController {
       const m = this.targets.find(x => moveTo(x) === sq);
       if (m !== undefined) {
         this.applyMove(m);
-        if (this.phase === 'play') this.engineTurn();
+        if (this.phase === 'play' && !this.selfMated) this.engineTurn();
         return;
       }
     }
@@ -300,7 +345,8 @@ export class GameController {
   }
 
   get canUndo() {
-    if (this.phase !== 'play') return false;
+    // In cờ úp taking back a flip would reveal, or reroll, what is under the piece.
+    if (this.phase !== 'play' || this.mode === 'hidden') return false;
     return this.moves.length >= (this.G.side === this.player ? 2 : 1);
   }
   undo() {
@@ -321,7 +367,7 @@ export class GameController {
     this.hintBusy = true;
     const ply = this.moves.length, tok = this.token;
     this.emit();
-    this.search({ moves: [...this.moves], timeMs: HINT_MS }).then(r => {
+    this.search({ ...this.position(), timeMs: HINT_MS }).then(r => {
       if (tok !== this.token) return;
       this.hintBusy = false;
       if (this.phase === 'play' && this.moves.length === ply && r.move) {
@@ -337,6 +383,7 @@ export class GameController {
   }
 
   resign() {
+    if (this.selfMated) return;
     if (!this.confirmResign) { this.confirmResign = true; this.emit(); return; }
     this.endGame(-this.player as Side, 'Bạn đầu hàng');
     this.emit();
@@ -345,7 +392,7 @@ export class GameController {
 
   // ---- review ----
   async startReview() {
-    if (!this.moves.length) return;
+    if (!this.moves.length || this.mode === 'hidden') return;
     this.cancelEngine();
     const tok = this.token;
     this.phase = 'analyzing';
@@ -379,6 +426,12 @@ export class GameController {
     this.phase = 'over';
     this.emit();
   }
+  /** Step through a finished game without analysis (cờ úp). */
+  startReplay() {
+    if (!this.moves.length) return;
+    this.phase = 'replay';
+    this.goTo(0);
+  }
   goTo(i: number) {
     this.ri = Math.max(0, Math.min(this.moves.length, i));
     this.emit();
@@ -398,6 +451,15 @@ export class GameController {
 
   /** What the board should show for the current phase. */
   boardView(): BoardView {
+    if (this.phase === 'replay') {
+      const V = this.hiddenView, i = this.ri;
+      V.copyDeal(this.hidden);
+      V.setMoves(this.moves.slice(0, i));
+      return {
+        board: Int8Array.from(V.board), last: i > 0 ? this.moves[i - 1] : 0, lastColor: null,
+        check: V.checkedKing(), arrows: [], sel: -1, targets: [], anim: null,
+      };
+    }
     if (this.phase === 'review' && this.review) {
       const V = this.viewEngine, i = this.ri;
       V.setMoves(this.moves.slice(0, i));
@@ -416,7 +478,7 @@ export class GameController {
       board: Int8Array.from(G.board),
       last: this.moves.length ? this.moves[this.moves.length - 1] : 0,
       lastColor: null,
-      check: G.inCheck() ? G.kingSq(G.side) : -1,
+      check: this.mode === 'hidden' ? this.hidden.checkedKing() : G.inCheck() ? G.kingSq(G.side) : -1,
       arrows: this.hint ? [{ move: this.hint.move, kind: 'hint' }] : [],
       sel: this.phase === 'play' ? this.sel : -1,
       targets: this.phase === 'play' ? this.targets : [],

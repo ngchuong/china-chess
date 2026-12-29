@@ -1,4 +1,5 @@
 import { createEngine, type Engine, type SearchResult } from './engine';
+import { createHiddenEngine } from './hidden';
 import { AbortedError, type BackendResult, type EngineBackend, type SearchRequest } from './backend';
 
 interface Pending {
@@ -45,13 +46,17 @@ export class BuiltinBackend implements EngineBackend {
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
       if (this.worker) {
-        this.worker.postMessage({ id, type: 'search', moves: [...req.moves], maxDepth, timeMs: req.timeMs, noise: req.noise ?? 0 });
+        this.worker.postMessage({ id, type: 'search', moves: [...req.moves], maxDepth, timeMs: req.timeMs, noise: req.noise ?? 0, hidden: req.hidden });
       } else {
         setTimeout(() => {
           const p = this.pending.get(id);
           if (!p || !this.local) return;
-          this.local.setMoves(req.moves);
-          const r = this.local.search(maxDepth, req.timeMs, req.noise ?? 0);
+          let r: SearchResult;
+          if (req.hidden) r = createHiddenEngine().search(req.hidden, maxDepth, req.timeMs, req.noise ?? 0);
+          else {
+            this.local.setMoves(req.moves);
+            r = this.local.search(maxDepth, req.timeMs, req.noise ?? 0);
+          }
           this.pending.delete(id);
           p.resolve(withLines(r));
         }, 20);

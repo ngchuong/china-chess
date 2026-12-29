@@ -1,11 +1,11 @@
 import { useEffect, useRef } from 'react';
-import { CATS } from '../game/constants';
+import { CATS, GLYPH, VGLYPH } from '../game/constants';
 import { useGame } from '../game/useGame';
 
 export function MoveList({ clickable = false }: { clickable?: boolean }) {
   const g = useGame();
   const ref = useRef<HTMLDivElement>(null);
-  const cur = g.phase === 'review' ? g.ri - 1 : g.notes.length - 1;
+  const cur = g.phase === 'review' || g.phase === 'replay' ? g.ri - 1 : g.notes.length - 1;
 
   // Keep the current move visible inside the list without scrolling the page.
   useEffect(() => {
@@ -26,6 +26,11 @@ export function MoveList({ clickable = false }: { clickable?: boolean }) {
         onClick={clickable ? () => g.goTo(j + 1) : undefined}
         onKeyDown={clickable ? e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); g.goTo(j + 1); } } : undefined}>
         {n.n}{n.check ? '+' : ''}
+        {n.flip !== 0 && (
+          <span className={`flip ${n.flip > 0 ? 'r' : 'b'}`} title={`Lật ra quân ${n.flip > 0 ? 'Đỏ' : 'Đen'}`}>
+            {g.settings.glyph === 'vn' ? VGLYPH[Math.abs(n.flip)] : GLYPH[n.flip > 0 ? '1' : '-1'][Math.abs(n.flip)]}
+          </span>
+        )}
         {it && <span className="badge" style={{ background: CATS[it.cat].color }} title={CATS[it.cat].name}>{CATS[it.cat].sym}</span>}
       </td>
     );

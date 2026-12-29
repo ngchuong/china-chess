@@ -41,7 +41,7 @@ export function uciToMove(s: string): number {
 
 const BASE = [0, 0, 200, 200, 400, 900, 450, 100];
 const ORD = [0, 100, 20, 20, 40, 90, 45, 10];
-const RO = new Int8Array(90), CO = new Int8Array(90);
+export const RO = new Int8Array(90), CO = new Int8Array(90);
 for (let i = 0; i < 90; i++) { RO[i] = (i / 9) | 0; CO[i] = i % 9; }
 
 // Piece-square tables from Red's view: row 0 = enemy back rank, row 9 = own back rank.
@@ -55,7 +55,7 @@ const TE = zeros(); TE[67] = 8; TE[63] = -4; TE[71] = -4; TE[47] = -2; TE[51] = 
 const TK = zeros(); for (let c = 3; c <= 5; c++) { TK[81 + c] = c === 4 ? 0 : -8; TK[72 + c] = -20; TK[63 + c] = -35; }
 const TABLE = [zeros(), TK, TA, TE, TN, TR, TC, TP];
 const MULT = [0, 1, 1, 1, 2, 2, 2, 1];
-const PSV: Int16Array[] = [];
+export const PSV: Int16Array[] = [];
 for (let p = -7; p <= 7; p++) {
   const a = new Int16Array(90);
   if (p) {
@@ -75,12 +75,35 @@ const ZL = new Int32Array(15 * 90), ZH = new Int32Array(15 * 90);
 for (let i = 0; i < ZL.length; i++) { ZL[i] = rnd(); ZH[i] = rnd(); }
 const SL = rnd(), SH = rnd();
 
-const START = [-5,-4,-3,-2,-1,-2,-3,-4,-5, 0,0,0,0,0,0,0,0,0, 0,-6,0,0,0,0,0,-6,0, -7,0,-7,0,-7,0,-7,0,-7, 0,0,0,0,0,0,0,0,0, 0,0,0,0,0,0,0,0,0, 7,0,7,0,7,0,7,0,7, 0,6,0,0,0,0,0,6,0, 0,0,0,0,0,0,0,0,0, 5,4,3,2,1,2,3,4,5];
-const HD = [-2,-1,-1,0, -2,1,-1,0, 2,-1,1,0, 2,1,1,0, -1,-2,0,-1, 1,-2,0,-1, -1,2,0,1, 1,2,0,1];
-const OD = [-1,0, 1,0, 0,-1, 0,1];
-const DD = [-1,-1, -1,1, 1,-1, 1,1];
+export const START = [-5,-4,-3,-2,-1,-2,-3,-4,-5, 0,0,0,0,0,0,0,0,0, 0,-6,0,0,0,0,0,-6,0, -7,0,-7,0,-7,0,-7,0,-7, 0,0,0,0,0,0,0,0,0, 0,0,0,0,0,0,0,0,0, 7,0,7,0,7,0,7,0,7, 0,6,0,0,0,0,0,6,0, 0,0,0,0,0,0,0,0,0, 5,4,3,2,1,2,3,4,5];
+export const HD = [-2,-1,-1,0, -2,1,-1,0, 2,-1,1,0, 2,1,1,0, -1,-2,0,-1, 1,-2,0,-1, -1,2,0,1, 1,2,0,1];
+export const OD = [-1,0, 1,0, 0,-1, 0,1];
+export const DD = [-1,-1, -1,1, 1,-1, 1,1];
 // Vietnamese notation letters: Tg Tướng, S Sĩ, T Tượng, M Mã, X Xe, P Pháo, B Tốt (Binh)
 const LET = ['', 'Tg', 'S', 'T', 'M', 'X', 'P', 'B'];
+
+const fileNo = (c: number, s: number) => (s > 0 ? 9 - c : c + 1);
+/** Vietnamese notation, e.g. "P2-5", "M8.7", "Xt/1", for a move about to be played on `board`. */
+export function notateOn(board: Int8Array, m: number): string {
+  const f = m & 127, t = m >> 7, p = board[f];
+  if (!p) return '?';
+  const s = p > 0 ? 1 : -1, tp = p * s, r1 = RO[f], c1 = CO[f], r2 = RO[t], c2 = CO[t];
+  let tag = String(fileNo(c1, s));
+  const others: number[] = [];
+  for (let r = 0; r < 10; r++) if (r !== r1 && board[r * 9 + c1] === p) others.push(r);
+  if (others.length) {
+    const ahead = others.filter(r => (s > 0 ? r < r1 : r > r1)).length, total = others.length + 1;
+    tag = ahead === 0 ? 't' : ahead === total - 1 ? 's' : 'g';
+  }
+  let op: string, num: number;
+  if (r1 === r2) { op = '-'; num = fileNo(c2, s); }
+  else {
+    op = (s > 0 ? r2 < r1 : r2 > r1) ? '.' : '/';
+    num = tp === N || tp === A || tp === E ? fileNo(c2, s) : Math.abs(r2 - r1);
+  }
+  return LET[tp] + tag + op + num;
+}
+
 const TTB = 20, TTM = (1 << TTB) - 1;
 
 export function createEngine() {
@@ -406,32 +429,12 @@ export function createEngine() {
     return { move: bestM, score: bestRaw, pv, depth: Math.max(done, 1) };
   }
 
-  const fileNo = (c: number, s: number) => (s > 0 ? 9 - c : c + 1);
-  /** Vietnamese notation, e.g. "P2-5", "M8.7", "Xt/1". Uses the current position. */
-  function notate(m: number): string {
-    const f = m & 127, t = m >> 7, p = board[f];
-    if (!p) return '?';
-    const s = p > 0 ? 1 : -1, tp = p * s, r1 = RO[f], c1 = CO[f], r2 = RO[t], c2 = CO[t];
-    let tag = String(fileNo(c1, s));
-    const others: number[] = [];
-    for (let r = 0; r < 10; r++) if (r !== r1 && board[r * 9 + c1] === p) others.push(r);
-    if (others.length) {
-      const ahead = others.filter(r => (s > 0 ? r < r1 : r > r1)).length, total = others.length + 1;
-      tag = ahead === 0 ? 't' : ahead === total - 1 ? 's' : 'g';
-    }
-    let op: string, num: number;
-    if (r1 === r2) { op = '-'; num = fileNo(c2, s); }
-    else {
-      op = (s > 0 ? r2 < r1 : r2 > r1) ? '.' : '/';
-      num = tp === N || tp === A || tp === E ? fileNo(c2, s) : Math.abs(r2 - r1);
-    }
-    return LET[tp] + tag + op + num;
-  }
-
   reset();
   return {
     board,
-    reset, make, unmake, legalMoves, notate, search, clearTT,
+    reset, make, unmake, legalMoves, search,
+    notate: (m: number) => notateOn(board, m),
+    clearTT,
     setMoves(list: readonly number[]) { reset(); for (const m of list) make(m); },
     inCheck: () => attacked(side),
     key: () => hL + ':' + hH,

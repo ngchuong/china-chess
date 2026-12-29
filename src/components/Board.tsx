@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { moveFrom, moveTo } from '../engine/engine';
+import { isHiddenPiece } from '../engine/hidden';
 import { GLYPH, VGLYPH } from '../game/constants';
 import { useGame } from '../game/useGame';
 
@@ -85,16 +86,18 @@ export function Board() {
   for (let sq = 0; sq < 90; sq++) {
     const p = v.board[sq];
     if (!p) continue;
-    const s = p > 0 ? 1 : -1, t = Math.abs(p);
+    const s = p > 0 ? 1 : -1, t = Math.abs(p), down = isHiddenPiece(p);
     const [x, y] = xy(animating && animating.to === sq ? animating.from : sq);
-    const cls = ['pc', s > 0 ? 'r' : 'b', sq === v.sel ? 'sel' : '', sq === v.check ? 'chk' : ''].join(' ');
+    const cls = ['pc', down ? 'down' : s > 0 ? 'r' : 'b', sq === v.sel ? 'sel' : '', sq === v.check ? 'chk' : ''].join(' ');
     pieces.push(
       // A fresh key for the moved piece makes it mount on its origin square and slide from there.
       <g key={v.anim && v.anim.to === sq ? `a${v.anim.id}` : sq} className={cls} style={{ transform: `translate(${x}px, ${y}px)` }}>
         <circle className="pc-shadow" r={27} cy={2.5} />
         <circle className="pc-face" r={26} />
         <circle className="pc-ring" r={21.5} />
-        <text className={vn ? 'pc-glyph vn' : 'pc-glyph'}>{vn ? VGLYPH[t] : GLYPH[s > 0 ? '1' : '-1'][t]}</text>
+        {down
+          ? <path className="pc-back" d="M0 -13L13 0L0 13L-13 0ZM0 -6L6 0L0 6L-6 0Z" />
+          : <text className={vn ? 'pc-glyph vn' : 'pc-glyph'}>{vn ? VGLYPH[t] : GLYPH[s > 0 ? '1' : '-1'][t]}</text>}
       </g>,
     );
   }

@@ -56,3 +56,5 @@ export const CAT_ORDER: CatKey[] = ['best', 'great', 'good', 'inacc', 'mistake',
 /** Analysis time per position, in ms. */
 export const ANALYSIS_MS = { fast: 350, deep: 1100 } as const;
 export const HINT_MS = 1200;
+/** Cờ úp: how long "Chiếu hết" stays up before a loss by an unlucky flip is announced. */
+export const SELF_MATE_MS = 5000;

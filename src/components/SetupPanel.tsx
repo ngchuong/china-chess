@@ -20,6 +20,25 @@ export function SetupPanel() {
       <h2>Ván mới</h2>
 
       <div className="field">
+        <div className="label">Chế độ</div>
+        <div className="seg seg-2">
+          <Option pressed={s.mode === 'standard'} onClick={() => g.updateSetting('mode', 'standard')}>
+            <b>Cờ tướng</b><small>Luật thông thường</small>
+          </Option>
+          <Option pressed={s.mode === 'hidden'} onClick={() => g.updateSetting('mode', 'hidden')}>
+            <b>Cờ úp trộn màu</b><small>Quân Đỏ, Đen úp lẫn nhau</small>
+          </Option>
+        </div>
+        {s.mode === 'hidden' && (
+          <p className="note">
+            Trừ hai Tướng, 30 quân được trộn chung rồi úp. Bạn đi các quân úp bên phần sân mình, nước đầu theo ô quân đang
+            đứng. Lật ra màu nào thì quân thuộc về bên đó. Nếu quân lật ra là của địch và đang chiếu Tướng bạn, bạn thua
+            ngay. Chế độ này không được đi lại.
+          </p>
+        )}
+      </div>
+
+      <div className="field">
         <div className="label">Cầm quân</div>
         <div className="seg seg-3">
           <Option pressed={s.side === 'red'} onClick={() => g.updateSetting('side', 'red')}>
@@ -57,7 +76,7 @@ export function SetupPanel() {
         </div>
       </div>
 
-      <div className="field">
+      {s.mode === 'standard' && <div className="field">
         <div className="label">Engine của máy</div>
         <div className="seg seg-2">
           <Option pressed={s.engine === 'pikafish'} onClick={() => g.updateSetting('engine', 'pikafish')}>
@@ -73,7 +92,7 @@ export function SetupPanel() {
             <button type="button" className="linkbtn" onClick={() => void g.detectPikafish()}>Kiểm tra lại</button>
           </p>
         )}
-      </div>
+      </div>}
 
       <div className="field">
         <div className="label">Mặt quân</div>
@@ -89,8 +108,10 @@ export function SetupPanel() {
 
       <button type="button" className="btn primary big" onClick={() => g.startGame()}>Bắt đầu ván</button>
       <p className="note">
-        Hết ván, máy phân tích lại từng nước: chấm điểm, phân loại (tốt nhất, sai lầm…), giải thích lý do và chỉ ra nước
-        nên đi. Ký hiệu: <b>.</b> tiến, <b>/</b> thoái, <b>-</b> bình.
+        {s.mode === 'hidden'
+          ? 'Máy dùng engine tích hợp và không biết quân nào đang úp ở đâu. Hết ván, bạn xem lại được từng nước. '
+          : 'Hết ván, máy phân tích lại từng nước: chấm điểm, phân loại (tốt nhất, sai lầm…), giải thích lý do và chỉ ra nước nên đi. '}
+        Ký hiệu: <b>.</b> tiến, <b>/</b> thoái, <b>-</b> bình.
       </p>
     </>
   );
