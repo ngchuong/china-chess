@@ -2,3 +2,7 @@ node_modules
 dist
 server/engine/
 *.log
+
+# Yarn: sinh ra khi chạy yarn install, phụ thuộc từng máy
+.pnp.*
+.yarn/
